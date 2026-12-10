@@ -7,6 +7,13 @@
 <meta name="description" content="Quran Tajwid, Waktu Sholat, Qiblat, Kalender Hijriyah, Hadis, Doa, Asmaul Husna, Dzikir, Zakat"/>
 <meta name="theme-color" content="#0b0f0e" id="theme-color-meta"/>
 <meta name="color-scheme" content="dark light"/>
+<link rel="manifest" href="./manifest.webmanifest"/>
+<link rel="icon" href="./favicon.png" type="image/png" sizes="64x64"/>
+<link rel="apple-touch-icon" href="./apple-touch-icon.png"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="Al-Nuur"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="mobile-web-app-capable" content="yes"/>
 <script>
 (function(){try{var k='alnuur-theme';var raw=localStorage.getItem(k);var m=raw?JSON.parse(raw):null;if(m!=='light'&&m!=='dark'){m=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.setAttribute('data-theme',m);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();
 </script>
@@ -431,6 +438,11 @@ select.inp{cursor:pointer}
 .switch-desc{font-size:.74rem;color:var(--text3);line-height:1.5;margin-top:2px}
 .switch-btn{flex-shrink:0;padding:7px 14px;border-radius:100px;border:1px solid var(--border2);background:none;color:var(--text2);font-size:.78rem;font-weight:600;cursor:pointer;transition:all var(--t);white-space:nowrap}
 .switch-btn[aria-pressed="true"]{background:var(--emerald);border-color:var(--emerald3);color:#fff}
+.continue-card{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(135deg,rgba(201,168,76,.12),rgba(201,168,76,.03));border:1px solid var(--border2);border-radius:var(--radius);padding:16px 18px;margin-bottom:24px}
+.continue-main{min-width:0}
+.continue-label{font-size:.72rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--gold)}
+.continue-title{font-size:.98rem;font-weight:600;color:var(--text);margin-top:3px}
+.continue-meta{font-size:.76rem;color:var(--text3);margin-top:2px}
 .month-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius)}
 .pref-note{font-size:.75rem;color:var(--text3);line-height:1.6;margin-top:12px}
 
@@ -625,6 +637,8 @@ button.qf-card:focus-visible{transform:none}
     <button type="button" class="qf-card" onclick="goPage('zakat')"><span class="qf-icon" aria-hidden="true">💰</span><span class="qf-name">Kalkulator Zakat</span><span class="qf-desc">Mal, fitrah, profesi</span></button>
   </div>
 
+  <div id="home-continue" class="continue-card hide"></div>
+
   <div class="grid2">
     <div>
       <div class="section-head">Jadwal Sholat Hari Ini</div>
@@ -773,12 +787,7 @@ button.qf-card:focus-visible{transform:none}
           <option value="Denpasar">Denpasar</option>
           <option value="Pontianak">Pontianak</option>
         </select>
-        <select class="inp" id="imsk-tahun" style="width:110px" onchange="loadImsakiyah()" aria-label="Tahun Hijriyah">
-          <option value="1445">1445 H</option>
-          <option value="1446">1446 H</option>
-          <option value="1447">1447 H</option>
-          <option value="1448">1448 H</option>
-        </select>
+        <select class="inp" id="imsk-tahun" style="width:110px" onchange="loadImsakiyah()" aria-label="Tahun Hijriyah"></select>
       </div>
       <div id="imsk-content"><div class="spin"></div></div>
     </div>
@@ -823,6 +832,23 @@ button.qf-card:focus-visible{transform:none}
 <div class="page-wrap">
   <div class="page-title">📅 Kalender Hijriyah</div>
   <div class="page-sub">Kalender Hijriyah lengkap dengan hari besar Islam dan kejadian bersejarah penting</div>
+
+  <div class="prefs-card" style="margin-bottom:20px">
+    <div class="section-head">Koreksi Hijriyah</div>
+    <div class="prefs-grid">
+      <div class="form-group">
+        <label class="form-label" for="hijri-offset">Selisih dengan Umm al-Qura</label>
+        <select class="inp" id="hijri-offset" onchange="setHijriOffset(this.value)" aria-label="Koreksi tanggal Hijriyah">
+          <option value="-2">−2 hari</option>
+          <option value="-1">−1 hari</option>
+          <option value="0">Tanpa koreksi</option>
+          <option value="1">+1 hari</option>
+          <option value="2">+2 hari</option>
+        </select>
+      </div>
+    </div>
+    <div class="pref-note" id="hijri-offset-note"></div>
+  </div>
 
   <div class="sub-nav">
     <button type="button" class="sub-btn active" onclick="switchSubPage('kalender','cal-bulan',this)">📆 Kalender Bulanan</button>
@@ -1550,11 +1576,11 @@ function goPage(page, opts = {}) {
 }
 
 const pageInit = {
-  home: initHome,
+  home: () => { initHome(); renderHomeContinue(); },
   quran: () => { if (!S.surahs.length) loadSurahs(); },
   sholat: initSholat,
   qiblat: () => {},
-  kalender: renderCalendar,
+  kalender: () => { updateHijriOffsetNote(); renderCalendar(); },
   hadis: () => { if (!$$('#hadis-content .hadis-card').length) loadHadis(hadis.book); },
   doa: initDoa,
   asmaul: () => renderAsmaul($('#asma-search') ? $('#asma-search').value : ''),
@@ -2344,10 +2370,38 @@ async function attachCompass(bearing) {
    AL-NUUR — hijri calendar
    ============================================================ */
 const HIJRI_FMT = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const HIJRI_OFFSET_KEY = 'alnuur-hijri-offset';
+
+let hijriOffsetDays = (() => {
+  const raw = Number(LS.get(HIJRI_OFFSET_KEY, 0));
+  return Number.isFinite(raw) ? clamp(Math.round(raw), -2, 2) : 0;
+})();
+
+function setHijriOffset(value) {
+  hijriOffsetDays = clamp(Math.round(Number(value) || 0), -2, 2);
+  LS.set(HIJRI_OFFSET_KEY, hijriOffsetDays);
+  updateHijriOffsetNote();
+  renderCalendar();
+  const m2h = $('#result-m2h');
+  if (m2h) m2h.style.display = 'none';
+  const h2m = $('#result-h2m');
+  if (h2m) h2m.style.display = 'none';
+}
+
+function updateHijriOffsetNote() {
+  const sel = $('#hijri-offset');
+  if (sel && String(hijriOffsetDays) !== sel.value) sel.value = String(hijriOffsetDays);
+  const note = $('#hijri-offset-note');
+  if (!note) return;
+  note.textContent = hijriOffsetDays === 0
+    ? 'Mengikuti kalender Umm al-Qura apa adanya.'
+    : `Tanggal Hijriyah ${hijriOffsetDays > 0 ? 'dimajukan' : 'dimundurkan'} ${Math.abs(hijriOffsetDays)} hari dari Umm al-Qura, misalnya mengikuti keputusan sidang isbat.`;
+}
 
 function toHijri(date) {
   try {
-    const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 12));
+    const base = hijriOffsetDays ? new Date(date.getFullYear(), date.getMonth(), date.getDate() + hijriOffsetDays) : date;
+    const utc = new Date(Date.UTC(base.getFullYear(), base.getMonth(), base.getDate(), 12));
     const parts = HIJRI_FMT.formatToParts(utc);
     const pick = type => {
       const found = parts.find(p => p.type === type);
@@ -2579,6 +2633,9 @@ async function loadSurah(num, focusAyah) {
     }
     renderSurah(data);
     $('#tajwid-legend').style.display = S.showTajwid ? 'block' : 'none';
+    const prevRead = getLastRead();
+    const startAyah = Number(focusAyah) || (prevRead && prevRead.surah === meta.number ? prevRead.ayah : 1);
+    saveLastRead(meta.number, startAyah, meta.englishName);
     if (focusAyah) {
       const el = $('#ayat-' + focusAyah);
       if (el) {
@@ -2762,6 +2819,84 @@ async function shareAyat(surah, ayah) {
   }
   const ok = await copyText(text);
   showToast(ok ? '📋 Ayat disalin ke clipboard' : '⚠️ Tidak dapat menyalin ayat');
+}
+
+/* ============================================================
+   AL-NUUR — lanjutkan bacaan
+   ============================================================ */
+const LAST_READ_KEY = 'alnuur-last-read';
+
+function getLastRead() {
+  const rec = LS.get(LAST_READ_KEY, null);
+  if (!rec || typeof rec !== 'object') return null;
+  const surah = Number(rec.surah);
+  if (!Number.isFinite(surah) || surah < 1 || surah > 114) return null;
+  const ayah = Math.round(Number(rec.ayah));
+  return {
+    surah,
+    ayah: Number.isFinite(ayah) && ayah > 0 ? ayah : 1,
+    name: typeof rec.name === 'string' ? rec.name : '',
+    ts: Number(rec.ts) || 0
+  };
+}
+
+function saveLastRead(surah, ayah, name) {
+  const s = Number(surah);
+  if (!Number.isFinite(s) || s < 1 || s > 114) return;
+  const a = Math.max(1, Math.round(Number(ayah) || 1));
+  const prev = getLastRead();
+  const label = String(name || (prev && prev.surah === s ? prev.name : '') || '');
+  if (prev && prev.surah === s && prev.ayah === a && prev.name === label) return;
+  LS.set(LAST_READ_KEY, { surah: s, ayah: a, name: label, ts: Date.now() });
+}
+
+function timeAgo(ts) {
+  if (!ts) return '';
+  const minutes = Math.floor(Math.max(0, Date.now() - ts) / 60000);
+  if (minutes < 1) return 'baru saja';
+  if (minutes < 60) return minutes + ' menit lalu';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + ' jam lalu';
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'kemarin' : days + ' hari lalu';
+}
+
+function renderHomeContinue() {
+  const box = $('#home-continue');
+  if (!box) return;
+  const last = getLastRead();
+  if (!last) {
+    box.classList.add('hide');
+    box.innerHTML = '';
+    return;
+  }
+  const name = last.name || ('Surah ' + last.surah);
+  box.classList.remove('hide');
+  box.innerHTML = `
+    <div class="continue-main">
+      <div class="continue-label">Lanjutkan bacaan</div>
+      <div class="continue-title">${esc(name)} · ayat ${last.ayah}</div>
+      <div class="continue-meta">Terakhir dibuka ${esc(timeAgo(last.ts))}</div>
+    </div>
+    <button class="btn btn-gold" type="button" onclick="resumeReading()">Lanjutkan</button>`;
+}
+
+function resumeReading() {
+  const last = getLastRead();
+  if (!last) { showToast('⚠️ Belum ada bacaan tersimpan'); return; }
+  jumpToAyah(last.surah, last.ayah);
+}
+
+function trackReadingPosition() {
+  if (S.page !== 'quran' || !S.surah) return;
+  const blocks = $$('#quran-reader .ayat-block');
+  if (!blocks.length) return;
+  let current = blocks[0];
+  for (const block of blocks) {
+    if (block.getBoundingClientRect().top <= 150) current = block; else break;
+  }
+  const ayah = Number(String(current.id || '').replace('ayat-', ''));
+  if (ayah) saveLastRead(S.surah.number, ayah, S.surah.englishName);
 }
 
 /* ============================================================
@@ -3482,7 +3617,7 @@ function konversiM2H() {
     <div class="conv-result">${h.day} ${esc(MONTHS_H[h.month - 1])} ${h.year} H</div>
     <div class="conv-arabic" dir="rtl">${h.day} ${esc(MONTHS_H[h.month - 1])} ${h.year} هـ</div>
     <div style="font-size:.82rem;color:var(--text3);margin-top:6px">${esc(date.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
-    <div class="cache-note">Basis: kalender Umm al-Qura. Hasil dapat berbeda 1 hari dengan kalender hisab/rukyat setempat.</div>`;
+    <div class="cache-note">Basis: kalender Umm al-Qura${hijriOffsetDays ? ` dengan koreksi ${hijriOffsetDays > 0 ? '+' : ''}${hijriOffsetDays} hari` : ''}. Atur koreksi di halaman Kalender bila ingin mengikuti sidang isbat.</div>`;
 }
 
 function hijriToGregorian(H, M, D) {
@@ -3525,13 +3660,23 @@ function konversiH2M() {
     <div style="font-size:.82rem;color:var(--text3);margin-bottom:8px">Hasil Konversi</div>
     <div class="conv-result">${esc(date.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
     <div class="conv-arabic" dir="rtl">${d} ${esc(MONTHS_H[m - 1])} ${y} هـ</div>
-    <div class="cache-note">Tanggal Masehi berdasarkan kalender Umm al-Qura. Perbedaan 1 hari dapat terjadi tergantung metode penentuan awal bulan.</div>`;
+    <div class="cache-note">Tanggal Masehi berdasarkan kalender Umm al-Qura${hijriOffsetDays ? ` dengan koreksi ${hijriOffsetDays > 0 ? '+' : ''}${hijriOffsetDays} hari` : ''}. Perbedaan 1 hari dapat terjadi tergantung metode penentuan awal bulan.</div>`;
 }
 
 /* ============================================================
    AL-NUUR — imsakiyah
    ============================================================ */
 const imskCache = new Map();
+
+function fillImsakiyahYears() {
+  const sel = $('#imsk-tahun');
+  if (!sel) return;
+  const current = toHijri(new Date()).year;
+  const years = [];
+  for (let year = current - 1; year <= current + 2; year++) years.push(year);
+  sel.innerHTML = years.map(year => `<option value="${year}">${year} H</option>`).join('');
+  sel.value = String(current);
+}
 
 async function loadImsakiyah() {
   const box = $('#imsk-content');
@@ -3759,6 +3904,15 @@ function setupGlobalEvents() {
     });
   }, { passive: true });
 
+  let readTrackAt = 0;
+  window.addEventListener('scroll', () => {
+    if (S.page !== 'quran') return;
+    const now = Date.now();
+    if (now - readTrackAt < 1500) return;
+    readTrackAt = now;
+    trackReadingPosition();
+  }, { passive: true });
+
   window.addEventListener('hashchange', () => {
     if (hashLock) return;
     goPage(currentPageFromHash(), { hash: false });
@@ -3770,18 +3924,39 @@ function setupGlobalEvents() {
 }
 
 /* ============================================================
+   AL-NUUR — service worker (PWA)
+   ============================================================ */
+let swRegistered = false;
+
+function registerServiceWorker() {
+  if (swRegistered) return swRegistered;
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
+  const host = location.hostname;
+  const secure = location.protocol === 'https:' || host === 'localhost' || host === '127.0.0.1';
+  if (!secure) return false;
+  try {
+    const reg = navigator.serviceWorker.register('./sw.js');
+    if (reg && typeof reg.catch === 'function') reg.catch(() => {});
+    swRegistered = true;
+  } catch (err) {
+    return false;
+  }
+  return true;
+}
+
+/* ============================================================
    AL-NUUR — boot
    ============================================================ */
 (function boot() {
   const yearEl = $('#fyear');
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
-  const imskYear = $('#imsk-tahun');
-  if (imskYear) imskYear.value = String(clamp(toHijri(new Date()).year, 1445, 1448));
+  fillImsakiyahYears();
   const playBtn = $('#asma-play-btn');
   if (playBtn && !canSpeak()) playBtn.classList.add('hide');
   setupGlobalEvents();
   initTheme();
   fillPrayerPrefsUI();
+  updateHijriOffsetNote();
   renderLocBars();
   syncImsakiyahLocation();
   goPage(currentPageFromHash(), { hash: false });
@@ -3790,6 +3965,8 @@ function setupGlobalEvents() {
     location.hash = '#/home';
     setTimeout(() => { hashLock = false; }, 0);
   }
+  if (document.readyState === 'complete') registerServiceWorker();
+  else window.addEventListener('load', registerServiceWorker, { once: true });
 })();
 
 </script>
