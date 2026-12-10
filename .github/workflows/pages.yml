@@ -31,6 +31,8 @@ jobs:
 
       - name: Konfigurasi Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Unggah artefak
         uses: actions/upload-pages-artifact@v3
