@@ -6,7 +6,14 @@ Buka langsung di browser atau host statis apa pun.
 ## Fitur
 
 - **Al-Quran**: 114 surah, teks Utsmani, tajwid berwarna, terjemah Indonesia, transliterasi latin, tafsir, audio per ayat (4 qari), pencarian surah.
-- **Jadwal sholat**: berbasis lokasi (geolocation, fallback Jakarta), hitungan mundur ke waktu sholat berikutnya, imsakiyah Ramadan per kota.
+- **Tema terang & gelap**: tombol di header, mengikuti preferensi sistem saat pertama dibuka, pilihan tersimpan di perangkat.
+- **Header ringkas**: 12 halaman dikelompokkan per kategori — Beranda, Al-Quran, **Ibadah** (Sholat, Qiblat, Doa, Dzikir, Asmaul Husna), **Ilmu** (Hadis, Kalender, Konversi), **Muamalah** (Zakat, Waris). Di layar kecil menjadi menu ☰.
+- **Jadwal sholat**: mengikuti **GPS perangkat** (nama tempat via reverse-geocode), bisa diganti manual lewat daftar 88 kota Indonesia; lokasi tersimpan untuk kunjungan berikutnya.
+  - **Pilihan metode hisab**: Kemenag RI (default), MWL, Umm al-Qura, ISNA, Egyptian, JAKIM, Karachi.
+  - **Koreksi ihtiyati** −15…+15 menit per waktu sholat agar cocok dengan jadwal masjid setempat.
+  - **Pengingat adzan** lewat notifikasi browser saat waktu sholat masuk.
+  - **Jadwal sebulan penuh** lengkap dengan penanda hari ini.
+  - **Mode offline**: jadwal yang sudah dimuat disimpan di perangkat dan dipakai lagi saat sinyal hilang.
 - **Qiblat**: bearing + jarak ke Ka'bah, jarum mengikuti kompas perangkat bila tersedia.
 - **Kalender Hijriyah**: grid Masehi + Hijriyah (Umm al-Qura), hari besar Islam, sejarah Islam.
 - **Hadis**: Bukhari, Muslim, Abu Dawud, Tirmidzi, Nasai, Ibnu Majah — teks Arab + terjemah Indonesia, paginasi, cari nomor, acak.
@@ -21,7 +28,7 @@ Buka langsung di browser atau host statis apa pun.
 | Teks Quran, terjemah, transliterasi | `api.alquran.cloud` |
 | Tajwid berwarna | `api.quran.com` (`uthmani_tajweed`) |
 | Tafsir | `equran.id` |
-| Jadwal sholat & imsakiyah | `api.aladhan.com` (method 11 — Kemenag RI) |
+| Jadwal sholat & imsakiyah | `api.aladhan.com` (default method 20 — Kemenag RI, bisa diganti di Pengaturan) |
 | Hadis | `hadis-api-id.vercel.app` |
 | Audio tilawah | `cdn.islamic.network` |
 | Kalender Hijriyah | `Intl` `islamic-umalqura` (Umm al-Qura) |
