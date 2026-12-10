@@ -424,6 +424,15 @@ button.qf-card:focus-visible{transform:none}
 .qf-icon,.qf-name,.qf-desc{display:block}
 .copy-ok{color:var(--emerald3)!important;border-color:var(--emerald3)!important}
 
+/* Location bar (GPS / pilih kota) */
+.loc-bar{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:16px}
+.loc-title{font-size:.9rem;font-weight:600;color:var(--text)}
+.loc-sub{display:block;font-size:.75rem;color:var(--text3);margin-top:2px}
+.loc-actions{display:flex;gap:8px;flex-wrap:wrap}
+.loc-actions .btn{padding:7px 14px;font-size:.8rem}
+.loc-note{font-size:.8rem;color:var(--gold2);margin:-4px 0 16px;line-height:1.6}
+.link-btn{background:none;border:none;color:var(--gold2);font:inherit;cursor:pointer;text-decoration:underline;padding:0}
+
 /* Toast */
 #toast-wrap{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);z-index:9500;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:calc(100% - 32px);max-width:420px}
 .toast{background:var(--surface);border:1px solid var(--border2);color:var(--text);padding:10px 18px;border-radius:var(--radius-sm);font-size:.85rem;box-shadow:0 4px 20px rgba(0,0,0,.45);animation:toastIn .2s ease;text-align:center;max-width:100%}
@@ -585,7 +594,10 @@ button.qf-card:focus-visible{transform:none}
 <div id="page-sholat" class="page">
 <div class="page-wrap">
   <div class="page-title">🕐 Jadwal Sholat & Ibadah</div>
-  <div class="page-sub">Waktu sholat akurat berdasarkan lokasi, dengan countdown dan imsakiyah Ramadan</div>
+  <div class="page-sub">Waktu sholat akurat berdasarkan GPS perangkat, dengan countdown dan imsakiyah Ramadan</div>
+
+  <div class="loc-bar" id="loc-bar-sholat"></div>
+  <div class="loc-note hide" id="loc-note"></div>
 
   <div class="sub-nav">
     <button type="button" class="sub-btn active" onclick="switchSubPage('sholat','jadwal',this)">📋 Jadwal Sholat</button>
@@ -601,6 +613,7 @@ button.qf-card:focus-visible{transform:none}
       <div class="section-head">Imsakiyah Ramadan</div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px">
         <select class="inp" id="imsk-kota" style="flex:1;min-width:140px" onchange="loadImsakiyah()" aria-label="Pilih kota">
+          <option value="__loc__">📍 Ikuti lokasi saya</option>
           <option value="Jakarta">Jakarta</option>
           <option value="Bandung">Bandung</option>
           <option value="Surabaya">Surabaya</option>
@@ -1246,10 +1259,6 @@ const S = {
   showTajwid: true,
   showTafsir: false,
   qari: 'ar.alafasy',
-  lat: -6.2088,
-  lng: 106.8456,
-  locLabel: 'Jakarta (default)',
-  locExact: false,
   timings: null,
   tasbih: { idx: 0, count: 0, target: 33, total: 0, ronde: 0 }
 };
@@ -1336,6 +1345,216 @@ function switchZakat(tab, btn) {
 }
 
 /* ============================================================
+   AL-NUUR — lokasi (GPS / pilih kota)
+   ============================================================ */
+const LOC_KEY = 'alnuur-loc-v1';
+const DEFAULT_LOC = { lat: -6.2088, lng: 106.8456, label: 'Jakarta', source: 'default', accuracy: null, tz: 'Asia/Jakarta' };
+
+const CITIES = [
+  ['Banda Aceh', 'Aceh', 5.5483, 95.3238], ['Medan', 'Sumatera Utara', 3.5952, 98.6722],
+  ['Pematang Siantar', 'Sumatera Utara', 2.9595, 99.0687], ['Padang', 'Sumatera Barat', -0.9471, 100.4172],
+  ['Bukittinggi', 'Sumatera Barat', -0.3055, 100.3691], ['Pekanbaru', 'Riau', 0.5071, 101.4478],
+  ['Batam', 'Kepulauan Riau', 1.0456, 104.0305], ['Tanjungpinang', 'Kepulauan Riau', 0.9184, 104.4665],
+  ['Jambi', 'Jambi', -1.6101, 103.6131], ['Palembang', 'Sumatera Selatan', -2.9761, 104.7754],
+  ['Lubuklinggau', 'Sumatera Selatan', -3.2966, 102.8616], ['Pangkal Pinang', 'Bangka Belitung', -2.1316, 106.1169],
+  ['Bengkulu', 'Bengkulu', -3.7928, 102.2608], ['Bandar Lampung', 'Lampung', -5.3971, 105.2668],
+  ['Metro', 'Lampung', -5.1131, 105.3067], ['Serang', 'Banten', -6.1104, 106.1502],
+  ['Tangerang', 'Banten', -6.1783, 106.6319], ['Tangerang Selatan', 'Banten', -6.2884, 106.7179],
+  ['Cilegon', 'Banten', -6.0027, 106.0114], ['Jakarta Pusat', 'DKI Jakarta', -6.1805, 106.8284],
+  ['Jakarta Selatan', 'DKI Jakarta', -6.2615, 106.8106], ['Jakarta Barat', 'DKI Jakarta', -6.1683, 106.7588],
+  ['Jakarta Timur', 'DKI Jakarta', -6.2250, 106.9004], ['Jakarta Utara', 'DKI Jakarta', -6.1214, 106.7741],
+  ['Bogor', 'Jawa Barat', -6.5950, 106.8166], ['Depok', 'Jawa Barat', -6.4025, 106.7942],
+  ['Bekasi', 'Jawa Barat', -6.2383, 106.9756], ['Bandung', 'Jawa Barat', -6.9175, 107.6191],
+  ['Cimahi', 'Jawa Barat', -6.8722, 107.5425], ['Sukabumi', 'Jawa Barat', -6.9277, 106.9300],
+  ['Tasikmalaya', 'Jawa Barat', -7.3274, 108.2207], ['Cirebon', 'Jawa Barat', -6.7320, 108.5523],
+  ['Purwakarta', 'Jawa Barat', -6.5570, 107.4430], ['Semarang', 'Jawa Tengah', -6.9932, 110.4203],
+  ['Surakarta', 'Jawa Tengah', -7.5755, 110.8243], ['Magelang', 'Jawa Tengah', -7.4697, 110.2177],
+  ['Salatiga', 'Jawa Tengah', -7.3305, 110.5084], ['Purwokerto', 'Jawa Tengah', -7.4249, 109.2396],
+  ['Tegal', 'Jawa Tengah', -6.8694, 109.1402], ['Pekalongan', 'Jawa Tengah', -6.8886, 109.6753],
+  ['Kudus', 'Jawa Tengah', -6.8048, 110.8405], ['Yogyakarta', 'DI Yogyakarta', -7.7956, 110.3695],
+  ['Surabaya', 'Jawa Timur', -7.2575, 112.7521], ['Malang', 'Jawa Timur', -7.9666, 112.6326],
+  ['Kediri', 'Jawa Timur', -7.8480, 112.0178], ['Madiun', 'Jawa Timur', -7.6298, 111.5239],
+  ['Jember', 'Jawa Timur', -8.1845, 113.6681], ['Banyuwangi', 'Jawa Timur', -8.2192, 114.3691],
+  ['Sidoarjo', 'Jawa Timur', -7.4478, 112.7183], ['Gresik', 'Jawa Timur', -7.1560, 112.6531],
+  ['Denpasar', 'Bali', -8.6705, 115.2126], ['Singaraja', 'Bali', -8.1121, 115.0882],
+  ['Mataram', 'Nusa Tenggara Barat', -8.5833, 116.1167], ['Bima', 'Nusa Tenggara Barat', -8.4604, 118.7267],
+  ['Kupang', 'Nusa Tenggara Timur', -10.1772, 123.6070], ['Maumere', 'Nusa Tenggara Timur', -8.6199, 122.2111],
+  ['Ende', 'Nusa Tenggara Timur', -8.8432, 121.6626], ['Pontianak', 'Kalimantan Barat', -0.0263, 109.3425],
+  ['Singkawang', 'Kalimantan Barat', 0.9060, 108.9840], ['Palangka Raya', 'Kalimantan Tengah', -2.2080, 113.9167],
+  ['Banjarmasin', 'Kalimantan Selatan', -3.3186, 114.5944], ['Banjarbaru', 'Kalimantan Selatan', -3.4572, 114.8108],
+  ['Samarinda', 'Kalimantan Timur', -0.5022, 117.1536], ['Balikpapan', 'Kalimantan Timur', -1.2379, 116.8529],
+  ['Bontang', 'Kalimantan Timur', 0.1246, 117.4926], ['Tanjung Selor', 'Kalimantan Utara', 2.8375, 117.3667],
+  ['Tarakan', 'Kalimantan Utara', 3.3274, 117.5774], ['Makassar', 'Sulawesi Selatan', -5.1477, 119.4327],
+  ['Palopo', 'Sulawesi Selatan', -2.9925, 120.1965], ['Parepare', 'Sulawesi Selatan', -4.0135, 119.6255],
+  ['Manado', 'Sulawesi Utara', 1.4748, 124.8421], ['Bitung', 'Sulawesi Utara', 1.4400, 125.1200],
+  ['Palu', 'Sulawesi Tengah', -0.8917, 119.8707], ['Kendari', 'Sulawesi Tenggara', -3.9450, 122.4989],
+  ['Baubau', 'Sulawesi Tenggara', -5.4667, 122.6333], ['Gorontalo', 'Gorontalo', 0.5435, 123.0568],
+  ['Mamuju', 'Sulawesi Barat', -2.6800, 118.8860], ['Ambon', 'Maluku', -3.6954, 128.1814],
+  ['Tual', 'Maluku', -5.6300, 132.7450], ['Ternate', 'Maluku Utara', 0.7900, 127.3800],
+  ['Sofifi', 'Maluku Utara', 0.7370, 127.5800], ['Manokwari', 'Papua Barat', -0.8615, 134.0620],
+  ['Sorong', 'Papua Barat', -0.8762, 131.2559], ['Jayapura', 'Papua', -2.5916, 140.6690],
+  ['Merauke', 'Papua Selatan', -8.4932, 140.4018], ['Timika', 'Papua Tengah', -4.5461, 136.8874],
+  ['Wamena', 'Papua Pegunungan', -4.0996, 138.9450], ['Nabire', 'Papua Tengah', -3.3700, 135.4960]
+];
+
+const loc = Object.assign({}, DEFAULT_LOC);
+let locReady = false;
+
+function loadSavedLoc() {
+  const saved = LS.get(LOC_KEY, null);
+  if (saved && Number.isFinite(saved.lat) && Number.isFinite(saved.lng)) {
+    Object.assign(loc, saved);
+    locReady = true;
+    return true;
+  }
+  return false;
+}
+
+function saveLoc() {
+  LS.set(LOC_KEY, { lat: loc.lat, lng: loc.lng, label: loc.label, source: loc.source, accuracy: loc.accuracy, tz: loc.tz });
+}
+
+function setLoc(lat, lng, label, source, accuracy) {
+  loc.lat = Number(Number(lat).toFixed(4));
+  loc.lng = Number(Number(lng).toFixed(4));
+  loc.label = label || `${loc.lat}, ${loc.lng}`;
+  loc.source = source || loc.source;
+  loc.accuracy = accuracy ? Math.round(accuracy) : null;
+  locReady = true;
+  saveLoc();
+  renderLocBars();
+}
+
+const LOC_SOURCE_TEXT = { gps: 'GPS perangkat', manual: 'Pilihan manual', default: 'Belum diatur — memakai Jakarta' };
+
+function renderLocBars() {
+  const acc = loc.accuracy ? ` · akurasi ±${loc.accuracy} m` : '';
+  $$('.loc-bar').forEach(bar => {
+    bar.innerHTML = `
+      <div class="loc-info">
+        <span class="loc-title">📍 ${esc(loc.label)}</span>
+        <span class="loc-sub">${esc(LOC_SOURCE_TEXT[loc.source] || LOC_SOURCE_TEXT.default)} · ${loc.lat}, ${loc.lng}${acc}</span>
+      </div>
+      <div class="loc-actions">
+        <button class="btn btn-gold" type="button" data-act="loc-gps">Gunakan GPS</button>
+        <button class="btn btn-outline" type="button" data-act="loc-city">Pilih kota</button>
+      </div>`;
+  });
+  const note = $('#loc-note');
+  if (note) {
+    const perluDiatur = loc.source !== 'gps' && loc.source !== 'manual';
+    note.classList.toggle('hide', !perluDiatur);
+    note.textContent = perluDiatur ? '⚠️ Waktu sholat masih memakai Jakarta sebagai perkiraan. Tekan “Gunakan GPS” atau “Pilih kota”.' : '';
+  }
+}
+
+async function requestGPS() {
+  if (!navigator.geolocation) throw new Error('Perangkat tidak mendukung geolocation');
+  return new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, {
+    enableHighAccuracy: true, timeout: 12000, maximumAge: 300000
+  }));
+}
+
+async function reverseLabel(lat, lng) {
+  try {
+    const json = await fetchJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=id`, 8000);
+    const city = json.city || json.locality || '';
+    const locality = json.locality || '';
+    const country = json.countryName || '';
+    const parts = [];
+    if (locality && locality !== city) parts.push(locality);
+    if (city) parts.push(city);
+    if (country && country !== 'Indonesia') parts.push(country);
+    return parts.length ? parts.join(', ').slice(0, 60) : null;
+  } catch (err) { return null; }
+}
+
+async function useGps(opts) {
+  const silent = !!(opts && opts.silent);
+  if (!silent) showToast('📡 Mengambil lokasi GPS…');
+  try {
+    const pos = await requestGPS();
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    setLoc(lat, lng, `${lat.toFixed(3)}, ${lng.toFixed(3)}`, 'gps', pos.coords.accuracy);
+    const name = await reverseLabel(lat, lng);
+    if (name) setLoc(lat, lng, name, 'gps', pos.coords.accuracy);
+    if (!silent) showToast('📍 Lokasi: ' + loc.label);
+    await refreshForLocation();
+    return true;
+  } catch (err) {
+    if (!silent) showToast('⚠️ GPS gagal. Izinkan akses lokasi atau pilih kota manual.');
+    renderLocBars();
+    return false;
+  }
+}
+
+async function ensureLocation() {
+  if (locReady) return loc;
+  if (loadSavedLoc()) { renderLocBars(); return loc; }
+  try {
+    if (navigator.permissions && navigator.permissions.query) {
+      const status = await navigator.permissions.query({ name: 'geolocation' });
+      if (status.state === 'granted') await useGps({ silent: true });
+    }
+  } catch (err) {
+    renderLocBars();
+    return loc;
+  }
+  renderLocBars();
+  return loc;
+}
+
+async function refreshForLocation() {
+  S.timings = null;
+  prayer.cache.clear();
+  stopCountdown();
+  renderLocBars();
+  syncImsakiyahLocation();
+  if (S.page === 'sholat') initSholat();
+  if (prayer.widgetBooted) {
+    const box = $('#home-prayer');
+    if (box) box.innerHTML = '<div class="spin"></div>';
+    try { renderHomePrayer(await getTimings()); }
+    catch (err) { if (box) box.innerHTML = errorBox('Jadwal sholat tidak dapat dimuat.', 'initHome()'); }
+  }
+}
+
+function setCity(name, lat, lng) {
+  setLoc(lat, lng, name, 'manual', null);
+  closeModal();
+  showToast('📍 Kota diatur ke ' + name);
+  refreshForLocation();
+}
+
+function openCityPicker() {
+  const rows = CITIES.map((c, i) => `
+    <button class="search-row" type="button" data-loc-city="${i}">
+      <span class="search-badge">${esc(c[1].split(' ')[0])}</span>
+      <span><span class="search-main">${esc(c[0])}</span><br><span class="search-sub">${esc(c[1])}</span></span>
+    </button>`).join('');
+  openModal('Pilih kota', `
+    <p style="font-size:.82rem;color:var(--text3);margin-bottom:12px">Daftar ini dipakai bila GPS tidak tersedia atau Anda ingin jadwal untuk kota lain.</p>
+    <input class="inp" id="city-search" type="search" placeholder="Cari kota atau provinsi…" autocomplete="off" aria-label="Cari kota"/>
+    <div id="city-list" style="margin-top:12px;max-height:50vh;overflow-y:auto">${rows}</div>`);
+  const input = $('#city-search');
+  if (input) {
+    input.addEventListener('input', debounce(() => {
+      const q = input.value.trim().toLowerCase();
+      $$('#city-list .search-row').forEach(row => {
+        row.classList.toggle('hide', !!q && !row.textContent.toLowerCase().includes(q));
+      });
+    }, 120));
+  }
+}
+
+function syncImsakiyahLocation() {
+  const select = $('#imsk-kota');
+  if (!select) return;
+  const auto = select.querySelector('option[value="__loc__"]');
+  if (auto) auto.textContent = `📍 Ikuti lokasi saya (${loc.label})`;
+}
+
+/* ============================================================
    AL-NUUR — prayer times
    ============================================================ */
 const PRAYER_LIST = [
@@ -1384,23 +1603,11 @@ function currentPrayerKey(timings, now) {
   return null;
 }
 
-async function locateOnce() {
-  if (!navigator.geolocation) return false;
-  try {
-    const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { timeout: 8000, maximumAge: 600000 }));
-    S.lat = Number(pos.coords.latitude.toFixed(4));
-    S.lng = Number(pos.coords.longitude.toFixed(4));
-    S.locLabel = `Lokasi Anda (${S.lat}, ${S.lng})`;
-    S.locExact = true;
-    return true;
-  } catch (err) { return false; }
-}
-
 async function getTimings(force) {
   const now = new Date();
-  const key = `${idDateKey(now)}|${S.lat}|${S.lng}`;
+  const key = `${idDateKey(now)}|${loc.lat}|${loc.lng}`;
   if (!force && prayer.cache.has(key)) return prayer.cache.get(key);
-  const url = `https://api.aladhan.com/v1/timings/${now.getDate()}-${now.getMonth() + 1}-${now.getFullYear()}?latitude=${S.lat}&longitude=${S.lng}&method=11`;
+  const url = `https://api.aladhan.com/v1/timings/${now.getDate()}-${now.getMonth() + 1}-${now.getFullYear()}?latitude=${loc.lat}&longitude=${loc.lng}&method=11`;
   const json = await fetchJSON(url);
   const raw = (json && json.data && json.data.timings) || {};
   const timings = {};
@@ -1411,11 +1618,21 @@ async function getTimings(force) {
     readable: json.data.date.readable,
     timezone: (json.data.meta && json.data.meta.timezone) || '',
     dayKey: idDateKey(now),
-    locLabel: S.locLabel
+    locLabel: loc.label,
+    locSource: loc.source
   };
   prayer.cache.set(key, data);
   S.timings = data;
   return data;
+}
+
+function deviceTz() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'lokal'; }
+  catch (err) { return 'lokal'; }
+}
+function deviceTzMismatch(locTz) {
+  if (!locTz) return false;
+  return deviceTz() !== locTz;
 }
 
 function hijriLabel(hijri) {
@@ -1440,6 +1657,7 @@ function renderSholat(data) {
       <div class="prayer-date">${esc(now.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }))}</div>
       <div class="prayer-hijri">${esc(hijriLabel(data.hijri))}</div>
       <div class="prayer-city">📍 ${esc(data.locLabel)}${data.timezone ? ' · ' + esc(data.timezone) : ''}</div>
+      ${deviceTzMismatch(data.timezone) ? `<div class="loc-note" style="margin:10px 0 0">⚠️ Zona waktu perangkat Anda (${esc(deviceTz())}) berbeda dengan lokasi (${esc(data.timezone)}), hitungan mundur mengikuti jam perangkat.</div>` : ''}
     </div>
     <div class="prayer-countdown-box">
       <div class="pcd-label">Menuju waktu sholat berikutnya</div>
@@ -1487,7 +1705,7 @@ async function initSholat() {
   }
   box.innerHTML = '<div class="spin"></div>';
   try {
-    if (!S.locExact) await locateOnce();
+    await ensureLocation();
     const data = await getTimings(true);
     renderSholat(data);
     startCountdown(data);
@@ -1502,7 +1720,9 @@ async function initHome() {
   prayer.widgetBooted = true;
   loadHomeHadis();
   loadHomeAyat();
+  renderLocBars();
   try {
+    await ensureLocation();
     renderHomePrayer(await getTimings());
   } catch (err) {
     const box = $('#home-prayer');
@@ -1526,7 +1746,7 @@ function renderHomePrayer(data) {
       <div class="prayer-next-time">${esc(data.timings[next.key] || '--:--')}</div>
     </div>
     ${rows.map(p => `<div class="prayer-row${active === p.key ? ' current' : ''}"><span>${p.label}</span><span class="p-time">${esc(data.timings[p.key] || '--:--')}</span></div>`).join('')}
-    <div class="cache-note">📍 ${esc(data.locLabel)}${data.timezone ? ' · ' + esc(data.timezone) : ''}</div>`;
+    <div class="cache-note">📍 ${esc(data.locLabel)}${data.timezone ? ' · ' + esc(data.timezone) : ''} · <button class="link-btn" type="button" data-act="loc-gps">perbarui lokasi</button></div>`;
 }
 
 /* ============================================================
@@ -1554,9 +1774,18 @@ function qiblatDistance(lat, lng) {
 async function getQiblat() {
   const info = $('#qiblat-info');
   if (info) info.innerHTML = '<div class="spin"></div>';
-  const exact = await locateOnce();
-  if (!exact) showToast('⚠️ Lokasi tidak tersedia — memakai Jakarta sebagai perkiraan');
-  calcQiblat(S.lat, S.lng, exact);
+  let exact = loc.source !== 'default';
+  try {
+    const pos = await requestGPS();
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    const name = await reverseLabel(lat, lng);
+    setLoc(lat, lng, name || `${lat.toFixed(3)}, ${lng.toFixed(3)}`, 'gps', pos.coords.accuracy);
+    await refreshForLocation();
+    exact = true;
+  } catch (err) {
+    showToast(exact ? `📍 Memakai lokasi tersimpan: ${loc.label}` : '⚠️ Lokasi tidak tersedia — memakai Jakarta sebagai perkiraan');
+  }
+  calcQiblat(loc.lat, loc.lng, exact);
 }
 
 function calcQiblat(lat, lng, exact) {
@@ -2800,14 +3029,19 @@ const imskCache = new Map();
 async function loadImsakiyah() {
   const box = $('#imsk-content');
   if (!box) return;
-  const city = ($('#imsk-kota') ? $('#imsk-kota').value : 'Jakarta');
+  const picked = ($('#imsk-kota') ? $('#imsk-kota').value : '__loc__');
+  const followLoc = picked === '__loc__';
+  const city = followLoc ? loc.label : picked;
   const year = ($('#imsk-tahun') ? $('#imsk-tahun').value : '1447');
-  const key = city + '|' + year;
+  const key = (followLoc ? `loc:${loc.lat},${loc.lng}` : city) + '|' + year;
   box.innerHTML = '<div class="spin"></div>';
   try {
     let data = imskCache.get(key);
     if (!data) {
-      const json = await fetchJSON(`https://api.aladhan.com/v1/hijriCalendarByCity/${year}/9?city=${encodeURIComponent(city)}&country=Indonesia&method=11`);
+      const url = followLoc
+        ? `https://api.aladhan.com/v1/hijriCalendar/${year}/9?latitude=${loc.lat}&longitude=${loc.lng}&method=11`
+        : `https://api.aladhan.com/v1/hijriCalendarByCity/${year}/9?city=${encodeURIComponent(city)}&country=Indonesia&method=11`;
+      const json = await fetchJSON(url);
       data = ((json && json.data) || []).map(row => ({
         day: row.date.hijri.day,
         greg: row.date.gregorian.date,
@@ -2834,7 +3068,7 @@ async function loadImsakiyah() {
           <tbody>${data.map(r => `<tr class="${r.greg === todayGreg ? 'today' : ''}"><td>${r.day} Ramadan<br><span style="font-size:.72rem;color:var(--text3)">${esc(r.readable)}</span></td><td>${esc(r.t.Imsak)}</td><td>${esc(r.t.Fajr)}</td><td>${esc(r.t.Sunrise)}</td><td>${esc(r.t.Dhuhr)}</td><td>${esc(r.t.Asr)}</td><td>${esc(r.t.Maghrib)}</td><td>${esc(r.t.Isha)}</td></tr>`).join('')}</tbody>
         </table>
       </div>
-      <div class="cache-note">📍 ${esc(city)}, Indonesia · Ramadan ${esc(year)} H · metode Kemenag (11). Selisih 1–2 menit dapat terjadi dibanding pengumuman resmi.</div>`;
+      <div class="cache-note">📍 ${esc(followLoc ? loc.label + ' (lokasi aplikasi)' : city + ', Indonesia')} · Ramadan ${esc(year)} H · metode Kemenag (11). Selisih 1–2 menit dapat terjadi dibanding pengumuman resmi.</div>`;
   } catch (err) {
     box.innerHTML = errorBox('Data imsakiyah tidak dapat dimuat. Periksa koneksi internet.', 'loadImsakiyah()');
   }
@@ -2938,6 +3172,18 @@ function setupGlobalEvents() {
     });
   }
 
+  document.addEventListener('click', ev => {
+    const gpsBtn = ev.target.closest('[data-act="loc-gps"]');
+    if (gpsBtn) { useGps(); return; }
+    const cityBtn = ev.target.closest('[data-act="loc-city"]');
+    if (cityBtn) { openCityPicker(); return; }
+    const cityRow = ev.target.closest('[data-loc-city]');
+    if (cityRow) {
+      const city = CITIES[Number(cityRow.dataset.locCity)];
+      if (city) setCity(city[0], city[2], city[3]);
+    }
+  });
+
   document.addEventListener('keydown', ev => {
     if (ev.key === 'Escape') closeModal();
     if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === 'k') {
@@ -3014,6 +3260,8 @@ function setupGlobalEvents() {
   const playBtn = $('#asma-play-btn');
   if (playBtn && !canSpeak()) playBtn.classList.add('hide');
   setupGlobalEvents();
+  renderLocBars();
+  syncImsakiyahLocation();
   goPage(currentPageFromHash(), { hash: false });
   if (!location.hash) {
     hashLock = true;

@@ -6,7 +6,7 @@ Buka langsung di browser atau host statis apa pun.
 ## Fitur
 
 - **Al-Quran**: 114 surah, teks Utsmani, tajwid berwarna, terjemah Indonesia, transliterasi latin, tafsir, audio per ayat (4 qari), pencarian surah.
-- **Jadwal sholat**: berbasis lokasi (geolocation, fallback Jakarta), hitungan mundur ke waktu sholat berikutnya, imsakiyah Ramadan per kota.
+- **Jadwal sholat**: mengikuti **GPS perangkat** (nama tempat via reverse-geocode), bisa diganti manual lewat daftar 88 kota Indonesia; lokasi tersimpan untuk kunjungan berikutnya. Hitungan mundur ke waktu sholat berikutnya + imsakiyah Ramadan yang ikut lokasi.
 - **Qiblat**: bearing + jarak ke Ka'bah, jarum mengikuti kompas perangkat bila tersedia.
 - **Kalender Hijriyah**: grid Masehi + Hijriyah (Umm al-Qura), hari besar Islam, sejarah Islam.
 - **Hadis**: Bukhari, Muslim, Abu Dawud, Tirmidzi, Nasai, Ibnu Majah — teks Arab + terjemah Indonesia, paginasi, cari nomor, acak.
